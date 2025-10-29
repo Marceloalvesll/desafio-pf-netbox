@@ -1,0 +1,132 @@
+version: "3.9"
+
+services:
+  # ---- Database ----
+  postgres:
+    image: postgres:15-alpine
+    container_name: netbox-postgres
+    environment:
+      POSTGRES_DB: netbox
+      POSTGRES_USER: netbox
+      POSTGRES_PASSWORD: netbox
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - net
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U netbox -d netbox"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  # ---- Redis ----
+  redis:
+    image: redis:7-alpine
+    container_name: netbox-redis
+    command: ["redis-server", "--appendonly", "yes"]
+    volumes:
+      - redis-data:/data
+    networks:
+      - net
+
+  # ---- NetBox (Web) ----
+  netbox:
+    image: netboxcommunity/netbox:latest
+    container_name: netbox
+    depends_on:
+      - postgres
+      - redis
+    environment:
+      # Banco de dados
+      DB_HOST: postgres
+      DB_NAME: netbox
+      DB_USER: netbox
+      DB_PASSWORD: netbox
+
+      # Redis
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+
+      # Configuração básica
+      SECRET_KEY: "change-me-please-very-long-secret-key-1234567890"
+      ALLOWED_HOSTS: "*"
+
+      # Superusuário (apenas dev)
+      SUPERUSER_NAME: admin
+      SUPERUSER_EMAIL: admin@example.com
+      SUPERUSER_PASSWORD: admin
+    ports:
+      - "8080:8080"  # NetBox web UI
+    volumes:
+      - netbox-media:/opt/netbox/netbox/media
+    networks:
+      - net
+
+  # ---- NetBox Worker ----
+  netbox-worker:
+    image: netboxcommunity/netbox:latest
+    container_name: netbox-worker
+    depends_on:
+      - netbox
+    environment:
+      DB_HOST: postgres
+      DB_NAME: netbox
+      DB_USER: netbox
+      DB_PASSWORD: netbox
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SECRET_KEY: "change-me-please-very-long-secret-key-1234567890"
+      ALLOWED_HOSTS: "*"
+    command: ["/opt/netbox/venv/bin/python", "/opt/netbox/netbox/manage.py", "rqworker", "high", "default", "low"]
+    volumes:
+      - netbox-media:/opt/netbox/netbox/media
+    networks:
+      - net
+
+  # ---- NetBox Housekeeping ----
+  netbox-housekeeping:
+    image: netboxcommunity/netbox:latest
+    container_name: netbox-housekeeping
+    depends_on:
+      - netbox
+    environment:
+      DB_HOST: postgres
+      DB_NAME: netbox
+      DB_USER: netbox
+      DB_PASSWORD: netbox
+      REDIS_HOST: redis
+      REDIS_PORT: 6379
+      SECRET_KEY: "change-me-please-very-long-secret-key-1234567890"
+      ALLOWED_HOSTS: "*"
+    command: ["/opt/netbox/venv/bin/python", "/opt/netbox/netbox/manage.py", "housekeeping"]
+    volumes:
+      - netbox-media:/opt/netbox/netbox/media
+    networks:
+      - net
+
+  # ---- Your custom API ----
+  your-api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: your-api
+    depends_on:
+      - netbox
+    environment:
+      PYTHONUNBUFFERED: "1"
+      # Opcional: URL do NetBox para integração via pynetbox (futuro)
+      NETBOX_URL: "http://netbox:8080"
+    ports:
+      - "8000:8000"  # FastAPI
+    networks:
+      - net
+    restart: unless-stopped
+
+volumes:
+  postgres-data:
+  redis-data:
+  netbox-media:
+
+networks:
+  net:
+    driver: bridge

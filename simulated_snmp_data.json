@@ -1,0 +1,22 @@
+{
+  "192.168.1.1": {
+    "hostname": "core-router-01",
+    "vendor": "Cisco",
+    "model": "CSR1000v",
+    "os_version": "16.9",
+    "interfaces": [
+      { "name": "GigabitEthernet1", "ip": "192.168.1.1/24" },
+      { "name": "GigabitEthernet2", "ip": "10.0.0.1/30" }
+    ]
+  },
+  "192.168.1.10": {
+    "hostname": "access-switch-01",
+    "vendor": "Arista",
+    "model": "7050SX",
+    "os_version": "4.20",
+    "interfaces": [
+      { "name": "Ethernet1", "ip": "192.168.1.10/24" },
+      { "name": "Ethernet2", "ip": null }
+    ]
+  }
+}
